@@ -1,45 +1,34 @@
-$XmlContent = @"
+# Vérification des droits Administrateur
+if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Write-Warning "Veuillez lancer ce script en tant qu'Administrateur !"
+    Pause
+    Exit
+}
+
+# Définition de la stratégie stricte (Liste blanche Program Files/Windows + Appx Windows 11)
+$StrictXml = @"
 <AppLockerPolicy Version="1">
-  <!-- 1. EXÉCUTABLES (.exe) : Liste blanche stricte -->
   <RuleCollection Type="Exe" EnforcementMode="Enabled">
-    <!-- Autoriser tout pour les Administrateurs -->
     <FilePathRule Id="fd686d83-a829-4351-8ff4-27c7de5755d2" Name="Admin - Tout autoriser" Description="" UserOrGroupSid="S-1-5-32-544" Action="Allow">
-      <Conditions>
-        <FilePathCondition Path="*" />
-      </Conditions>
+      <Conditions><FilePathCondition Path="*" /></Conditions>
     </FilePathRule>
-    <!-- Autoriser Program Files (64-bit et 32-bit) pour les utilisateurs -->
     <FilePathRule Id="921cc481-6e17-4653-8f75-050b80acca20" Name="Program Files" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions>
-        <FilePathCondition Path="%PROGRAMFILES%\*" />
-      </Conditions>
+      <Conditions><FilePathCondition Path="%PROGRAMFILES%\*" /></Conditions>
     </FilePathRule>
-    <!-- Autoriser le dossier Windows pour les utilisateurs -->
     <FilePathRule Id="a61c8b2c-a319-4cd0-9690-d2177cad7b51" Name="Dossier Windows" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions>
-        <FilePathCondition Path="%WINDIR%\*" />
-      </Conditions>
+      <Conditions><FilePathCondition Path="%WINDIR%\*" /></Conditions>
     </FilePathRule>
   </RuleCollection>
-
-  <!-- 2. INSTALLEURS (.msi) : Bloqués pour les utilisateurs -->
   <RuleCollection Type="Msi" EnforcementMode="Enabled">
     <FilePathRule Id="64ad46ff-0d71-4fa0-a30b-3f3d30c5433d" Name="Admin - Tous les MSI" Description="" UserOrGroupSid="S-1-5-32-544" Action="Allow">
-      <Conditions>
-        <FilePathCondition Path="*" />
-      </Conditions>
+      <Conditions><FilePathCondition Path="*" /></Conditions>
     </FilePathRule>
     <FilePathRule Id="5b290184-345a-4453-b184-45305f6d9a54" Name="MSI systeme Windows" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions>
-        <FilePathCondition Path="%WINDIR%\Installer\*" />
-      </Conditions>
+      <Conditions><FilePathCondition Path="%WINDIR%\Installer\*" /></Conditions>
     </FilePathRule>
   </RuleCollection>
-
-  <!-- 3. APPLICATIONS MODERNES WINDOWS 11 (Menu Démarrer, Paramètres, Calculatrice...) -->
   <RuleCollection Type="Appx" EnforcementMode="Enabled">
-    <!-- Autoriser toutes les applications signées par Microsoft ou éditeurs de confiance -->
-    <FilePublisherRule Id="a9e18c21-ff8f-43cf-b9fc-db40eed693ba" Name="Toutes les applications empaquetees signees" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+    <FilePublisherRule Id="a9e18c21-ff8f-43cf-b9fc-db40eed693ba" Name="Applications empaquetees signees" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions>
         <FilePublisherCondition PublisherName="*" ProductName="*" BinaryName="*">
           <BinaryVersionRange LowSection="0.0.0.0" HighSection="*" />
@@ -50,14 +39,71 @@ $XmlContent = @"
 </AppLockerPolicy>
 "@
 
-$XmlPath = "$env:TEMP\applocker_strict.xml"
-$XmlContent | Out-File -FilePath $XmlPath -Encoding UTF8
+function Apply-XmlString {
+    param ([string]$XmlString)
+    $TempFile = "$env:TEMP\applocker_temp_$(Get-Random).xml"
+    $XmlString | Out-File -FilePath $TempFile -Encoding UTF8
+    Set-AppLockerPolicy -XmlPolicy $TempFile
+    Remove-Item -Path $TempFile -Force -ErrorAction SilentlyContinue
+}
 
-# S'assurer que le service AppIDSvc démarre automatiquement
-Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\AppIDSvc" -Name "Start" -Value 2 -Type DWord
+function Show-Menu {
+    Clear-Host
+    $Service = Get-Service AppIDSvc -ErrorAction SilentlyContinue
+    $Policy = Get-AppLockerPolicy -Local -Xml -ErrorAction SilentlyContinue
+    
+    $Etat = "INACTIVE"
+    $Couleur = "Red"
+    if ($Service.Status -eq "Running" -and $Policy -match 'EnforcementMode="Enabled"') {
+        $Etat = "ACTIVE (Verrouillage strict)"
+        $Couleur = "Green"
+    } elseif ($Policy -match 'EnforcementMode="AuditOnly"') {
+        $Etat = "EN PAUSE (Mode Audit)"
+        $Couleur = "Yellow"
+    }
 
-# Appliquer la stratégie stricte
-Set-AppLockerPolicy -XmlPolicy $XmlPath
-Remove-Item $XmlPath -Force
+    Write-Host "==========================================" -ForegroundColor Cyan
+    Write-Host "   GESTION VERROUILLAGE APPLICATIONS" -ForegroundColor Cyan
+    Write-Host "==========================================" -ForegroundColor Cyan
+    Write-Host " Etat actuel : " -NoNewline
+    Write-Host $Etat -ForegroundColor $Couleur
+    Write-Host "------------------------------------------"
+    Write-Host " 1. ACTIVER / INSTALLER la protection"
+    Write-Host " 2. METTRE EN PAUSE (Suspendre sans effacer)"
+    Write-Host " 3. DESACTIVER COMPLETEMENT (Supprimer)"
+    Write-Host " 4. Quitter"
+    Write-Host "=========================================="
+}
 
-Write-Host "Verrouillage total applique ! Redemarrez le PC maintenant." -ForegroundColor Green
+do {
+    Show-Menu
+    $Choix = Read-Host "Votre choix (1-4)"
+    switch ($Choix) {
+        "1" {
+            Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\AppIDSvc" -Name "Start" -Value 2 -Type DWord
+            Apply-XmlString -XmlString $StrictXml
+            Start-Service AppIDSvc -ErrorAction SilentlyContinue
+            Write-Host "`n[OK] Protection activee ! (Un redemarrage peut etre requis la 1ere fois)." -ForegroundColor Green
+            Pause
+        }
+        "2" {
+            $CurrentPolicy = Get-AppLockerPolicy -Local -Xml -ErrorAction SilentlyContinue
+            if ($CurrentPolicy -match 'EnforcementMode="Enabled"') {
+                $AuditPolicy = $CurrentPolicy -replace 'EnforcementMode="Enabled"', 'EnforcementMode="AuditOnly"'
+                Apply-XmlString -XmlString $AuditPolicy
+                Write-Host "`n[PAUSE] Protection suspendue immediatement." -ForegroundColor Yellow
+            } else {
+                Write-Host "`n[INFO] La protection n'etait pas active." -ForegroundColor Gray
+            }
+            Pause
+        }
+        "3" {
+            $EmptyXml = '<AppLockerPolicy Version="1"><RuleCollection Type="Exe" EnforcementMode="NotConfigured" /><RuleCollection Type="Msi" EnforcementMode="NotConfigured" /><RuleCollection Type="Appx" EnforcementMode="NotConfigured" /></AppLockerPolicy>'
+            Apply-XmlString -XmlString $EmptyXml
+            Stop-Service AppIDSvc -Force -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\AppIDSvc" -Name "Start" -Value 3 -Type DWord
+            Write-Host "`n[SUPPRIME] Protection entierement retiree du poste." -ForegroundColor Cyan
+            Pause
+        }
+    }
+} while ($Choix -ne "4")
