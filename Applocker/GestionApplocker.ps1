@@ -5,6 +5,12 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
     Exit
 }
 
+# Génération des chaînes avec accents via Unicode (indépendant de l'encodage du fichier)
+$eAigu = [char]0x00E9
+$TxtActive    = "Activ$eAigu"
+$TxtSuspendu  = "Suspendu"
+$TxtDesactive = "D$eAigu" + "sactiv$eAigu"
+
 # Emplacement de la clé de registre de suivi
 $RegPath = "HKLM:\SOFTWARE\GestionAppLocker"
 $RegName = "Status"
@@ -17,7 +23,7 @@ function Set-StatusRegistry {
     Set-ItemProperty -Path $RegPath -Name $RegName -Value $EtatTexte -Type String
 }
 
-# Définition de la stratégie stricte (Liste blanche Program Files/Windows + Appx Windows 11)
+# Définition de la stratégie stricte
 $StrictXml = @"
 <AppLockerPolicy Version="1">
   <RuleCollection Type="Exe" EnforcementMode="Enabled">
@@ -64,13 +70,13 @@ function Show-Menu {
     $Service = Get-Service AppIDSvc -ErrorAction SilentlyContinue
     $Policy = Get-AppLockerPolicy -Local -Xml -ErrorAction SilentlyContinue
     
-    $Etat = "Désactivé"
+    $Etat = $TxtDesactive
     $Couleur = "Red"
     if ($Service.Status -eq "Running" -and $Policy -match 'EnforcementMode="Enabled"') {
-        $Etat = "Activé (Verrouillage strict)"
+        $Etat = "$TxtActive (Verrouillage strict)"
         $Couleur = "Green"
     } elseif ($Policy -match 'EnforcementMode="AuditOnly"') {
-        $Etat = "Suspendu (Mode Audit)"
+        $Etat = "$TxtSuspendu (Mode Audit)"
         $Couleur = "Yellow"
     }
 
@@ -96,8 +102,8 @@ do {
             Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\AppIDSvc" -Name "Start" -Value 2 -Type DWord
             Apply-XmlString -XmlString $StrictXml
             Start-Service AppIDSvc -ErrorAction SilentlyContinue
-            Set-StatusRegistry -EtatTexte "Activé"
-            Write-Host "`n[OK] Protection activee (Status = 'Activé' enregistre)." -ForegroundColor Green
+            Set-StatusRegistry -EtatTexte $TxtActive
+            Write-Host "`n[OK] Protection activee (Status = '$TxtActive')." -ForegroundColor Green
             Pause
         }
         "2" {
@@ -105,8 +111,8 @@ do {
             if ($CurrentPolicy -match 'EnforcementMode="Enabled"') {
                 $AuditPolicy = $CurrentPolicy -replace 'EnforcementMode="Enabled"', 'EnforcementMode="AuditOnly"'
                 Apply-XmlString -XmlString $AuditPolicy
-                Set-StatusRegistry -EtatTexte "Suspendu"
-                Write-Host "`n[PAUSE] Protection suspendue (Status = 'Suspendu' enregistre)." -ForegroundColor Yellow
+                Set-StatusRegistry -EtatTexte $TxtSuspendu
+                Write-Host "`n[PAUSE] Protection suspendue (Status = '$TxtSuspendu')." -ForegroundColor Yellow
             } else {
                 Write-Host "`n[INFO] La protection n'etait pas active." -ForegroundColor Gray
             }
@@ -117,8 +123,8 @@ do {
             Apply-XmlString -XmlString $EmptyXml
             Stop-Service AppIDSvc -Force -ErrorAction SilentlyContinue
             Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\AppIDSvc" -Name "Start" -Value 3 -Type DWord
-            Set-StatusRegistry -EtatTexte "Désactivé"
-            Write-Host "`n[SUPPRIME] Protection retiree (Status = 'Désactivé' enregistre)." -ForegroundColor Cyan
+            Set-StatusRegistry -EtatTexte $TxtDesactive
+            Write-Host "`n[SUPPRIME] Protection retiree (Status = '$TxtDesactive')." -ForegroundColor Cyan
             Pause
         }
     }
