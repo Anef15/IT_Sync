@@ -5,6 +5,18 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
     Exit
 }
 
+# Emplacement de la clé de registre de suivi
+$RegPath = "HKLM:\SOFTWARE\GestionAppLocker"
+$RegName = "Status"
+
+function Set-StatusRegistry {
+    param ([int]$Code)
+    if (-not (Test-Path $RegPath)) {
+        New-Item -Path $RegPath -Force | Out-Null
+    }
+    Set-ItemProperty -Path $RegPath -Name $RegName -Value $Code -Type DWord
+}
+
 # Définition de la stratégie stricte (Liste blanche Program Files/Windows + Appx Windows 11)
 $StrictXml = @"
 <AppLockerPolicy Version="1">
@@ -52,13 +64,13 @@ function Show-Menu {
     $Service = Get-Service AppIDSvc -ErrorAction SilentlyContinue
     $Policy = Get-AppLockerPolicy -Local -Xml -ErrorAction SilentlyContinue
     
-    $Etat = "INACTIVE"
+    $Etat = "INACTIVE (Code 3)"
     $Couleur = "Red"
     if ($Service.Status -eq "Running" -and $Policy -match 'EnforcementMode="Enabled"') {
-        $Etat = "ACTIVE (Verrouillage strict)"
+        $Etat = "ACTIVE (Code 1 - Verrouillage strict)"
         $Couleur = "Green"
     } elseif ($Policy -match 'EnforcementMode="AuditOnly"') {
-        $Etat = "EN PAUSE (Mode Audit)"
+        $Etat = "EN PAUSE (Code 2 - Mode Audit)"
         $Couleur = "Yellow"
     }
 
@@ -67,10 +79,11 @@ function Show-Menu {
     Write-Host "==========================================" -ForegroundColor Cyan
     Write-Host " Etat actuel : " -NoNewline
     Write-Host $Etat -ForegroundColor $Couleur
+    Write-Host " Cle Registre: $RegPath\$RegName" -ForegroundColor Gray
     Write-Host "------------------------------------------"
-    Write-Host " 1. ACTIVER / INSTALLER la protection"
-    Write-Host " 2. METTRE EN PAUSE (Suspendre sans effacer)"
-    Write-Host " 3. DESACTIVER COMPLETEMENT (Supprimer)"
+    Write-Host " 1. ACTIVER / INSTALLER la protection (Status = 1)"
+    Write-Host " 2. METTRE EN PAUSE (Status = 2)"
+    Write-Host " 3. DESACTIVER COMPLETEMENT (Status = 3)"
     Write-Host " 4. Quitter"
     Write-Host "=========================================="
 }
@@ -83,7 +96,8 @@ do {
             Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\AppIDSvc" -Name "Start" -Value 2 -Type DWord
             Apply-XmlString -XmlString $StrictXml
             Start-Service AppIDSvc -ErrorAction SilentlyContinue
-            Write-Host "`n[OK] Protection activee ! (Un redemarrage peut etre requis la 1ere fois)." -ForegroundColor Green
+            Set-StatusRegistry -Code 1
+            Write-Host "`n[OK] Protection activee (Status = 1 enregistre dans le registre)." -ForegroundColor Green
             Pause
         }
         "2" {
@@ -91,7 +105,8 @@ do {
             if ($CurrentPolicy -match 'EnforcementMode="Enabled"') {
                 $AuditPolicy = $CurrentPolicy -replace 'EnforcementMode="Enabled"', 'EnforcementMode="AuditOnly"'
                 Apply-XmlString -XmlString $AuditPolicy
-                Write-Host "`n[PAUSE] Protection suspendue immediatement." -ForegroundColor Yellow
+                Set-StatusRegistry -Code 2
+                Write-Host "`n[PAUSE] Protection suspendue (Status = 2 enregistre dans le registre)." -ForegroundColor Yellow
             } else {
                 Write-Host "`n[INFO] La protection n'etait pas active." -ForegroundColor Gray
             }
@@ -102,7 +117,8 @@ do {
             Apply-XmlString -XmlString $EmptyXml
             Stop-Service AppIDSvc -Force -ErrorAction SilentlyContinue
             Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\AppIDSvc" -Name "Start" -Value 3 -Type DWord
-            Write-Host "`n[SUPPRIME] Protection entierement retiree du poste." -ForegroundColor Cyan
+            Set-StatusRegistry -Code 3
+            Write-Host "`n[SUPPRIME] Protection retiree (Status = 3 enregistre dans le registre)." -ForegroundColor Cyan
             Pause
         }
     }
