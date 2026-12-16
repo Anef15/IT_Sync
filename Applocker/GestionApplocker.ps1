@@ -36,8 +36,8 @@ $StrictXml = @"
     <FilePathRule Id="a61c8b2c-a319-4cd0-9690-d2177cad7b51" Name="Dossier Windows" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions><FilePathCondition Path="%WINDIR%\*" /></Conditions>
     </FilePathRule>
-    <FilePathRule Id="b8a9e2c1-4f7a-4b1e-9d3c-8f6a2e1c5d90" Name="Autoriser BGInfo" Description="Exception pour BGInfo au demarrage" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="C:\IT\Sync\BGInfo\bginfo64.exe" /></Conditions>
+    <FilePathRule Id="b8a9e2c1-4f7a-4b1e-9d3c-8f6a2e1c5d90" Name="Autoriser BGInfo" Description="Exception pour BGInfo" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\IT\Sync\BGInfo\*" /></Conditions>
     </FilePathRule>
   </RuleCollection>
   <RuleCollection Type="Msi" EnforcementMode="Enabled">
