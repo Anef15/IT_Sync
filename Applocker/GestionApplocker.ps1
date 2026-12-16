@@ -41,7 +41,7 @@ $StrictXml = @"
     </FilePathRule>
   </RuleCollection>
   <RuleCollection Type="Msi" EnforcementMode="Enabled">
-    <FilePathRule Id="64ad46ff-0d71-fa0-a30b-3f3d30c5433d" Name="Admin - Tous les MSI" Description="" UserOrGroupSid="S-1-5-32-544" Action="Allow">
+    <FilePathRule Id="64ad46ff-0d71-4fa0-a30b-3f3d30c5433d" Name="Admin - Tous les MSI" Description="" UserOrGroupSid="S-1-5-32-544" Action="Allow">
       <Conditions><FilePathCondition Path="*" /></Conditions>
     </FilePathRule>
     <FilePathRule Id="5b290184-345a-4453-b184-45305f6d9a54" Name="MSI systeme Windows" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
