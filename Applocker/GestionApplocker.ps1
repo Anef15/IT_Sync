@@ -23,7 +23,7 @@ function Set-StatusRegistry {
     Set-ItemProperty -Path $RegPath -Name $RegName -Value $EtatTexte -Type String
 }
 
-# Définition de la stratégie stricte (avec exception BGInfo)
+# Définition de la stratégie stricte (avec exception BGInfo et blocage Store/MSIX/Winget)
 $StrictXml = @"
 <AppLockerPolicy Version="1">
   <RuleCollection Type="Exe" EnforcementMode="Enabled">
@@ -41,7 +41,7 @@ $StrictXml = @"
     </FilePathRule>
   </RuleCollection>
   <RuleCollection Type="Msi" EnforcementMode="Enabled">
-    <FilePathRule Id="64ad46ff-0d71-4fa0-a30b-3f3d30c5433d" Name="Admin - Tous les MSI" Description="" UserOrGroupSid="S-1-5-32-544" Action="Allow">
+    <FilePathRule Id="64ad46ff-0d71-fa0-a30b-3f3d30c5433d" Name="Admin - Tous les MSI" Description="" UserOrGroupSid="S-1-5-32-544" Action="Allow">
       <Conditions><FilePathCondition Path="*" /></Conditions>
     </FilePathRule>
     <FilePathRule Id="5b290184-345a-4453-b184-45305f6d9a54" Name="MSI systeme Windows" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
@@ -49,9 +49,37 @@ $StrictXml = @"
     </FilePathRule>
   </RuleCollection>
   <RuleCollection Type="Appx" EnforcementMode="Enabled">
-    <FilePublisherRule Id="a9e18c21-ff8f-43cf-b9fc-db40eed693ba" Name="Applications empaquetees signees" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+    <FilePublisherRule Id="a1b2c3d4-0001-4000-8000-000000000001" Name="Admin - Toutes les applications empaquetees" Description="Exemption Administrateurs" UserOrGroupSid="S-1-5-32-544" Action="Allow">
       <Conditions>
         <FilePublisherCondition PublisherName="*" ProductName="*" BinaryName="*">
+          <BinaryVersionRange LowSection="0.0.0.0" HighSection="*" />
+        </FilePublisherCondition>
+      </Conditions>
+    </FilePublisherRule>
+    <FilePublisherRule Id="a1b2c3d4-0002-4000-8000-000000000002" Name="Autoriser composants systeme Microsoft" Description="Autorise les apps natives Windows (Parametres, Calculatrice, etc.)" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions>
+        <FilePublisherCondition PublisherName="CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" ProductName="*" BinaryName="*">
+          <BinaryVersionRange LowSection="0.0.0.0" HighSection="*" />
+        </FilePublisherCondition>
+      </Conditions>
+    </FilePublisherRule>
+    <FilePublisherRule Id="a1b2c3d4-0003-4000-8000-000000000003" Name="Autoriser apps signe Microsoft Corporation" Description="Autorise les apps officielles Microsoft (Terminal, Notepad, etc.)" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions>
+        <FilePublisherCondition PublisherName="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" ProductName="*" BinaryName="*">
+          <BinaryVersionRange LowSection="0.0.0.0" HighSection="*" />
+        </FilePublisherCondition>
+      </Conditions>
+    </FilePublisherRule>
+    <FilePublisherRule Id="a1b2c3d4-0004-4000-8000-000000000004" Name="Bloquer Microsoft Store" Description="Interdit le Store aux non-admins" UserOrGroupSid="S-1-1-0" Action="Deny">
+      <Conditions>
+        <FilePublisherCondition PublisherName="*" ProductName="Microsoft.WindowsStore" BinaryName="*">
+          <BinaryVersionRange LowSection="0.0.0.0" HighSection="*" />
+        </FilePublisherCondition>
+      </Conditions>
+    </FilePublisherRule>
+    <FilePublisherRule Id="a1b2c3d4-0005-4000-8000-000000000005" Name="Bloquer Winget et installateur MSIX" Description="Interdit winget et le double-clic sur les fichiers .msix/.appx" UserOrGroupSid="S-1-1-0" Action="Deny">
+      <Conditions>
+        <FilePublisherCondition PublisherName="*" ProductName="Microsoft.DesktopAppInstaller" BinaryName="*">
           <BinaryVersionRange LowSection="0.0.0.0" HighSection="*" />
         </FilePublisherCondition>
       </Conditions>
